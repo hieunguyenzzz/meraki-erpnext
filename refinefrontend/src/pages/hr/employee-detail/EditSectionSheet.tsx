@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useInvalidate } from "@refinedev/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -323,9 +323,11 @@ export function EditSectionSheet({ employee, section, users, designations, canMa
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             {(["lead", "support", "assistant"] as const).flatMap((k) =>
-              (["hcm", "dest"] as const).map((loc) =>
-                num(`edit-fixed-${k}-${loc}`, `${k[0].toUpperCase()}${k.slice(1)} – ${loc === "hcm" ? "HCM" : "Destination"} (VND)`, `custom_fixed_${k}_${loc}`, { min: 0, step: 100000 }),
-              ),
+              (["hcm", "dest"] as const).map((loc) => (
+                <Fragment key={`fixed-${k}-${loc}`}>
+                  {num(`edit-fixed-${k}-${loc}`, `${k[0].toUpperCase()}${k.slice(1)} – ${loc === "hcm" ? "HCM" : "Destination"} (VND)`, `custom_fixed_${k}_${loc}`, { min: 0, step: 100000 })}
+                </Fragment>
+              )),
             )}
           </div>
         </>
