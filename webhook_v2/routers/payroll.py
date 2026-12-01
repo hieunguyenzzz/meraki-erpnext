@@ -272,6 +272,14 @@ async def generate_payroll(request: GeneratePayrollRequest, user: str = Depends(
     }
 
 
+def _on_probation(emp: dict, on_date: str) -> bool:
+    """True if the employee is on probation on on_date (blank end date = until HR un-ticks it)."""
+    if not emp.get("custom_is_probation"):
+        return False
+    end = (emp.get("custom_probation_end_date") or "")[:10]
+    return not end or end >= (on_date or "")[:10]
+
+
 def _commission_amount(emp: dict, role: str, is_dest: bool, net_total: float, proj_pct) -> float:
     """Commission one employee earns for one role on one wedding.
 
@@ -299,9 +307,10 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
             ["delivery_date", "between", [start_date, end_date]],
             ["docstatus", "=", 1],
         ]),
-        "fields": json.dumps(["name", "net_total", "custom_commission_base"]),
+        "fields": json.dumps(["name", "net_total", "custom_commission_base", "delivery_date"]),
         "limit_page_length": 500,
     }).get("data", [])
+    so_date_map: dict[str, str] = {so["name"]: so.get("delivery_date") or "" for so in so_data}
 
     so_net_map: dict[str, float] = {
         so["name"]: so.get("custom_commission_base") or so.get("net_total") or 0
@@ -464,6 +473,10 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
                       "custom_assistant_1", "custom_assistant_2"]:
             emp_id = proj.get(field)
             if not emp_id or emp_id not in emp_map:
+                continue
+            wedding_date = so_date_map.get(proj["sales_order"], "")
+            if _on_probation(emp_map[emp_id], wedding_date):
+                log.info("allowance_skipped_probation", employee=emp_id, project=proj["name"], wedding_date=wedding_date)
                 continue
             rate = _get_rate(emp_map[emp_id], wedding_type, service_type)
             if rate > 0:
