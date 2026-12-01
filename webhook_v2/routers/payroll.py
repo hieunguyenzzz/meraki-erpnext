@@ -389,7 +389,11 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
         try:
             proj_details[proj["name"]] = _get_project_data(client, proj["name"])
         except Exception as exc:
-            log.warning("project_detail_fetch_failed", project=proj["name"], error=str(exc))
+            log.error("project_detail_fetch_failed", project=proj["name"], error=str(exc))
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not load wedding {proj['name']} — payroll not recalculated, try again",
+            )
 
     # --- Build commission totals per employee ---
     comm_totals: dict[str, dict[str, float]] = {}
@@ -406,8 +410,7 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
 
     for proj in projects:
         net_total = so_net_map.get(proj["sales_order"], 0)
-        wedding_type = proj_details.get(proj["name"], {}).get("wedding_type")
-        is_dest = "destination" in (wedding_type or "").lower()
+        is_dest = "destination" in (proj_details[proj["name"]]["wedding_type"] or "").lower()
         add_comm(proj.get("custom_lead_planner"), "lead", net_total, proj, is_dest)
         add_comm(proj.get("custom_support_planner"), "support", net_total, proj, is_dest)
         add_comm(proj.get("custom_assistant_1"), "assistant", net_total, proj, is_dest)
@@ -453,9 +456,7 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
     allowance_totals: dict[str, float] = {}
 
     for proj in projects:
-        proj_detail = proj_details.get(proj["name"])
-        if not proj_detail:
-            continue
+        proj_detail = proj_details[proj["name"]]
         wedding_type = proj_detail["wedding_type"]
         service_type = proj_detail["service_type"]
 
