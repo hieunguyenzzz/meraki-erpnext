@@ -318,6 +318,16 @@ export function EditSectionSheet({ employee, section, users, designations, canMa
           )}
           {num("edit-full-pkg-pct", "Full Package - Sales Commission (VND)", "custom_full_package_commission_pct", { min: 0, step: 100000 })}
           {num("edit-partial-pkg-pct", "Partial Package - Sales Commission (VND)", "custom_partial_package_commission_pct", { min: 0, step: 100000 })}
+          <p className="pt-2 text-sm text-muted-foreground">
+            Fixed commission per wedding. When set (above 0), it replaces the % commission for that role and location.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(["lead", "support", "assistant"] as const).flatMap((k) =>
+              (["hcm", "dest"] as const).map((loc) =>
+                num(`edit-fixed-${k}-${loc}`, `${k[0].toUpperCase()}${k.slice(1)} – ${loc === "hcm" ? "HCM" : "Destination"} (VND)`, `custom_fixed_${k}_${loc}`, { min: 0, step: 100000 }),
+              ),
+            )}
+          </div>
         </>
       )}
 

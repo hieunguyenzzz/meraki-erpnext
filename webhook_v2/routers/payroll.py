@@ -272,6 +272,20 @@ async def generate_payroll(request: GeneratePayrollRequest, user: str = Depends(
     }
 
 
+def _commission_amount(emp: dict, role: str, is_dest: bool, net_total: float, proj_pct) -> float:
+    """Commission one employee earns for one role on one wedding.
+
+    A fixed amount for the role + wedding location (HCM/destination) replaces
+    any percentage, including a per-project override. Otherwise the project
+    override wins over the employee's own percentage.
+    """
+    fixed = float(emp.get(f"custom_fixed_{role}_{'dest' if is_dest else 'hcm'}") or 0)
+    if fixed > 0:
+        return fixed
+    pct = float(proj_pct) if proj_pct is not None and proj_pct > 0 else float(emp.get(f"custom_{role}_commission_pct") or 0)
+    return net_total * pct / 100
+
+
 def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start_date: str, end_date: str, employee: str | None = None) -> dict:
     """Calculate and apply wedding allowances + commissions to all draft salary slips (or one employee's).
 
@@ -353,6 +367,12 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
             "custom_allowance_dest_partial",
             "custom_full_package_commission_pct",
             "custom_partial_package_commission_pct",
+            "custom_fixed_lead_hcm",
+            "custom_fixed_lead_dest",
+            "custom_fixed_support_hcm",
+            "custom_fixed_support_dest",
+            "custom_fixed_assistant_hcm",
+            "custom_fixed_assistant_dest",
             "custom_number_of_dependents",
             "custom_is_probation",
             "custom_probation_end_date",
@@ -363,38 +383,35 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
 
     emp_map: dict[str, dict] = {emp["name"]: emp for emp in emp_data}
 
-    emp_comm_map: dict[str, dict] = {
-        emp["name"]: {
-            "lead": float(emp.get("custom_lead_commission_pct") or 0),
-            "support": float(emp.get("custom_support_commission_pct") or 0),
-            "assistant": float(emp.get("custom_assistant_commission_pct") or 0),
-        }
-        for emp in emp_data
-    }
+    # Project + SO detail once per project (wedding location for fixed commission, service type for allowance)
+    proj_details: dict[str, dict] = {}
+    for proj in projects:
+        try:
+            proj_details[proj["name"]] = _get_project_data(client, proj["name"])
+        except Exception as exc:
+            log.warning("project_detail_fetch_failed", project=proj["name"], error=str(exc))
 
     # --- Build commission totals per employee ---
     comm_totals: dict[str, dict[str, float]] = {}
 
-    def add_comm(emp_id: str, role: str, net_total: float, proj: dict):
+    def add_comm(emp_id: str, role: str, net_total: float, proj: dict, is_dest: bool):
         if not emp_id:
             return
         if emp_id not in comm_totals:
             comm_totals[emp_id] = {"lead": 0.0, "support": 0.0, "assistant": 0.0}
         proj_pct = proj.get(f"custom_{role}_commission_pct")
-        if proj_pct is not None and proj_pct > 0:
-            pct = float(proj_pct)
-        else:
-            pct = emp_comm_map.get(emp_id, {}).get(role, 0)
-        comm_totals[emp_id][role] += net_total * pct / 100
+        comm_totals[emp_id][role] += _commission_amount(
+            emp_map.get(emp_id, {}), role, is_dest, net_total, proj_pct
+        )
 
     for proj in projects:
         net_total = so_net_map.get(proj["sales_order"], 0)
-        if not net_total:
-            continue
-        add_comm(proj.get("custom_lead_planner"), "lead", net_total, proj)
-        add_comm(proj.get("custom_support_planner"), "support", net_total, proj)
-        add_comm(proj.get("custom_assistant_1"), "assistant", net_total, proj)
-        add_comm(proj.get("custom_assistant_2"), "assistant", net_total, proj)
+        wedding_type = proj_details.get(proj["name"], {}).get("wedding_type")
+        is_dest = "destination" in (wedding_type or "").lower()
+        add_comm(proj.get("custom_lead_planner"), "lead", net_total, proj, is_dest)
+        add_comm(proj.get("custom_support_planner"), "support", net_total, proj, is_dest)
+        add_comm(proj.get("custom_assistant_1"), "assistant", net_total, proj, is_dest)
+        add_comm(proj.get("custom_assistant_2"), "assistant", net_total, proj, is_dest)
 
     # --- Build sales commission totals per employee ---
     # Sales commission is based on booking date, not wedding date
@@ -436,10 +453,8 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
     allowance_totals: dict[str, float] = {}
 
     for proj in projects:
-        proj_name = proj["name"]
-        try:
-            proj_detail = _get_project_data(client, proj_name)
-        except Exception:
+        proj_detail = proj_details.get(proj["name"])
+        if not proj_detail:
             continue
         wedding_type = proj_detail["wedding_type"]
         service_type = proj_detail["service_type"]

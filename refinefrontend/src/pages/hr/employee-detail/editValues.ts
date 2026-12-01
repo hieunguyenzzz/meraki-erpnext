@@ -22,6 +22,12 @@ export function initialEditValues(employee: Employee, section: EditSection): Edi
         custom_assistant_commission_pct: employee.custom_assistant_commission_pct ?? 0,
         custom_full_package_commission_pct: employee.custom_full_package_commission_pct ?? 0,
         custom_partial_package_commission_pct: employee.custom_partial_package_commission_pct ?? 0,
+        custom_fixed_lead_hcm: employee.custom_fixed_lead_hcm ?? 0,
+        custom_fixed_lead_dest: employee.custom_fixed_lead_dest ?? 0,
+        custom_fixed_support_hcm: employee.custom_fixed_support_hcm ?? 0,
+        custom_fixed_support_dest: employee.custom_fixed_support_dest ?? 0,
+        custom_fixed_assistant_hcm: employee.custom_fixed_assistant_hcm ?? 0,
+        custom_fixed_assistant_dest: employee.custom_fixed_assistant_dest ?? 0,
       };
     case "allowance":
       return {
@@ -54,6 +60,12 @@ const NUMERIC_FIELDS = [
   "custom_lead_commission_pct", "custom_support_commission_pct",
   "custom_assistant_commission_pct",
   "custom_full_package_commission_pct", "custom_partial_package_commission_pct",
+  "custom_fixed_lead_hcm",
+  "custom_fixed_lead_dest",
+  "custom_fixed_support_hcm",
+  "custom_fixed_support_dest",
+  "custom_fixed_assistant_hcm",
+  "custom_fixed_assistant_dest",
 ];
 
 /** Payload sent to PATCH /inquiry-api/employee/{name}: numeric fields converted, empty string -> 0. */
