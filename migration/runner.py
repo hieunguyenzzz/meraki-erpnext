@@ -69,6 +69,7 @@ ORDERED_PHASES = [
     "v104_supplier_vendor_contact_fields",
     "v105_holiday_list_2027",
     "v106_probation_clear_skip_blank_end",
+    "v107_fixed_wedding_commission",
 ]
 
 SKIP_PHASES = set()  # phases that should never auto-run
@@ -161,6 +162,7 @@ def run_pending(client) -> int:
             v104_supplier_vendor_contact_fields,
             v105_holiday_list_2027,
             v106_probation_clear_skip_blank_end,
+            v107_fixed_wedding_commission,
         )
     except ModuleNotFoundError:
         from phases import (
@@ -225,6 +227,7 @@ def run_pending(client) -> int:
             v104_supplier_vendor_contact_fields,
             v105_holiday_list_2027,
             v106_probation_clear_skip_blank_end,
+            v107_fixed_wedding_commission,
         )
 
     phase_fns = {
@@ -293,6 +296,7 @@ def run_pending(client) -> int:
         "v104_supplier_vendor_contact_fields": v104_supplier_vendor_contact_fields.run,
         "v105_holiday_list_2027": v105_holiday_list_2027.run,
         "v106_probation_clear_skip_blank_end": v106_probation_clear_skip_blank_end.run,
+        "v107_fixed_wedding_commission": v107_fixed_wedding_commission.run,
     }
 
     state_file = get_state_file()

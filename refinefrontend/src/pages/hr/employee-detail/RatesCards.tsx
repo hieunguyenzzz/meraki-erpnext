@@ -10,6 +10,15 @@ interface Props {
 
 const pct = (n: number | undefined) => `${n}%`;
 
+const FIXED_ROWS = [
+  ["custom_fixed_lead_hcm", "Lead fixed (HCM)"],
+  ["custom_fixed_lead_dest", "Lead fixed (Destination)"],
+  ["custom_fixed_support_hcm", "Support fixed (HCM)"],
+  ["custom_fixed_support_dest", "Support fixed (Destination)"],
+  ["custom_fixed_assistant_hcm", "Assistant fixed (HCM)"],
+  ["custom_fixed_assistant_dest", "Assistant fixed (Destination)"],
+] as const satisfies readonly (readonly [keyof Employee, string])[];
+
 /** Commission structure: Lead/Support/Assistant are percentages; the two package commissions are fixed VND amounts (migration v055, payroll.py). */
 export function CommissionCard({ employee, onEdit }: Props) {
   const e = employee;
@@ -19,6 +28,7 @@ export function CommissionCard({ employee, onEdit }: Props) {
     ...((e.custom_assistant_commission_pct ?? 0) > 0 ? [{ label: "Assistant commission", value: pct(e.custom_assistant_commission_pct) }] : []),
     ...((e.custom_full_package_commission_pct ?? 0) > 0 ? [{ label: "Full package sales", value: formatVND(e.custom_full_package_commission_pct) }] : []),
     ...((e.custom_partial_package_commission_pct ?? 0) > 0 ? [{ label: "Partial package sales", value: formatVND(e.custom_partial_package_commission_pct) }] : []),
+    ...FIXED_ROWS.flatMap(([field, label]) => ((e[field] ?? 0) > 0 ? [{ label, value: formatVND(e[field]) }] : [])),
   ];
   return (
     <SectionCard title="Commission structure" action={<EditIconButton label="Edit commission structure" onClick={() => onEdit("commission")} />}>
