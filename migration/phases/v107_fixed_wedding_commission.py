@@ -48,8 +48,7 @@ def _ensure_custom_fields(client):
 def _extend_set_employee_fields_script(client):
     doc = client.get("Server Script", SCRIPT_NAME)
     if not doc:
-        print(f"  ERROR: {SCRIPT_NAME} Server Script not found")
-        return
+        raise RuntimeError(f"{SCRIPT_NAME} Server Script not found")
     script = doc.get("script", "")
     missing = [f for f, _ in FIELDS if f'"{f}"' not in script]
     if not missing:
@@ -57,8 +56,7 @@ def _extend_set_employee_fields_script(client):
         return
     anchor = "}\nDATE_FIELDS"
     if anchor not in script:
-        print(f"  ERROR: ALLOWED_FIELDS end marker not found in {SCRIPT_NAME}")
-        return
+        raise RuntimeError(f"ALLOWED_FIELDS end marker not found in {SCRIPT_NAME}")
     insertion = "".join(f'    "{f}",\n' for f in missing)
     client.update("Server Script", SCRIPT_NAME, {"script": script.replace(anchor, insertion + anchor, 1)})
     print(f"  Added to {SCRIPT_NAME} ALLOWED_FIELDS: {', '.join(missing)}")

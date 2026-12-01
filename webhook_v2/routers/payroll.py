@@ -392,7 +392,7 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
             log.error("project_detail_fetch_failed", project=proj["name"], error=str(exc))
             raise HTTPException(
                 status_code=502,
-                detail=f"Could not load wedding {proj['name']} — payroll not recalculated, try again",
+                detail=f"Could not load wedding {proj['name']}. Payslips are incomplete (no commissions/allowances/tax) — click Recalculate again.",
             )
 
     # --- Build commission totals per employee ---
