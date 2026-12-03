@@ -862,7 +862,7 @@ def _fetch_enriched_slips(client: ERPNextClient, pe_name: str) -> list[dict]:
     """Enriched slips of a Payroll Entry, sorted by display name."""
     # 1. Fetch basic slip list
     slips = client._get("/api/resource/Salary Slip", params={
-        "filters": json.dumps([["payroll_entry", "=", pe_name]]),
+        "filters": json.dumps([["payroll_entry", "=", pe_name], ["docstatus", "!=", 2]]),
         "fields": json.dumps(["name", "employee"]),
         "limit_page_length": 200,
     }).get("data", [])
