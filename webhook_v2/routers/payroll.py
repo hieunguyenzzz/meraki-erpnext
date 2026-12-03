@@ -272,6 +272,28 @@ async def generate_payroll(request: GeneratePayrollRequest, user: str = Depends(
     }
 
 
+def _on_probation(emp: dict, on_date: str) -> bool:
+    """True if the employee is on probation on on_date (blank end date = until HR un-ticks it)."""
+    if not emp.get("custom_is_probation"):
+        return False
+    end = (emp.get("custom_probation_end_date") or "")[:10]
+    return not end or end >= (on_date or "")[:10]
+
+
+def _commission_amount(emp: dict, role: str, is_dest: bool, net_total: float, proj_pct) -> float:
+    """Commission one employee earns for one role on one wedding.
+
+    A fixed amount for the role + wedding location (HCM/destination) replaces
+    any percentage, including a per-project override. Otherwise the project
+    override wins over the employee's own percentage.
+    """
+    fixed = float(emp.get(f"custom_fixed_{role}_{'dest' if is_dest else 'hcm'}") or 0)
+    if fixed > 0:
+        return fixed
+    pct = float(proj_pct) if proj_pct is not None and proj_pct > 0 else float(emp.get(f"custom_{role}_commission_pct") or 0)
+    return net_total * pct / 100
+
+
 def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start_date: str, end_date: str, employee: str | None = None) -> dict:
     """Calculate and apply wedding allowances + commissions to all draft salary slips (or one employee's).
 
@@ -285,9 +307,10 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
             ["delivery_date", "between", [start_date, end_date]],
             ["docstatus", "=", 1],
         ]),
-        "fields": json.dumps(["name", "net_total", "custom_commission_base"]),
+        "fields": json.dumps(["name", "net_total", "custom_commission_base", "delivery_date"]),
         "limit_page_length": 500,
     }).get("data", [])
+    so_date_map: dict[str, str] = {so["name"]: so.get("delivery_date") or "" for so in so_data}
 
     so_net_map: dict[str, float] = {
         so["name"]: so.get("custom_commission_base") or so.get("net_total") or 0
@@ -353,6 +376,12 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
             "custom_allowance_dest_partial",
             "custom_full_package_commission_pct",
             "custom_partial_package_commission_pct",
+            "custom_fixed_lead_hcm",
+            "custom_fixed_lead_dest",
+            "custom_fixed_support_hcm",
+            "custom_fixed_support_dest",
+            "custom_fixed_assistant_hcm",
+            "custom_fixed_assistant_dest",
             "custom_number_of_dependents",
             "custom_is_probation",
             "custom_probation_end_date",
@@ -363,38 +392,38 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
 
     emp_map: dict[str, dict] = {emp["name"]: emp for emp in emp_data}
 
-    emp_comm_map: dict[str, dict] = {
-        emp["name"]: {
-            "lead": float(emp.get("custom_lead_commission_pct") or 0),
-            "support": float(emp.get("custom_support_commission_pct") or 0),
-            "assistant": float(emp.get("custom_assistant_commission_pct") or 0),
-        }
-        for emp in emp_data
-    }
+    # Project + SO detail once per project (wedding location for fixed commission, service type for allowance)
+    proj_details: dict[str, dict] = {}
+    for proj in projects:
+        try:
+            proj_details[proj["name"]] = _get_project_data(client, proj["name"])
+        except Exception as exc:
+            log.error("project_detail_fetch_failed", project=proj["name"], error=str(exc))
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not load wedding {proj['name']}. Payslips are incomplete (no commissions/allowances/tax) — click Recalculate again.",
+            )
 
     # --- Build commission totals per employee ---
     comm_totals: dict[str, dict[str, float]] = {}
 
-    def add_comm(emp_id: str, role: str, net_total: float, proj: dict):
+    def add_comm(emp_id: str, role: str, net_total: float, proj: dict, is_dest: bool):
         if not emp_id:
             return
         if emp_id not in comm_totals:
             comm_totals[emp_id] = {"lead": 0.0, "support": 0.0, "assistant": 0.0}
         proj_pct = proj.get(f"custom_{role}_commission_pct")
-        if proj_pct is not None and proj_pct > 0:
-            pct = float(proj_pct)
-        else:
-            pct = emp_comm_map.get(emp_id, {}).get(role, 0)
-        comm_totals[emp_id][role] += net_total * pct / 100
+        comm_totals[emp_id][role] += _commission_amount(
+            emp_map.get(emp_id, {}), role, is_dest, net_total, proj_pct
+        )
 
     for proj in projects:
         net_total = so_net_map.get(proj["sales_order"], 0)
-        if not net_total:
-            continue
-        add_comm(proj.get("custom_lead_planner"), "lead", net_total, proj)
-        add_comm(proj.get("custom_support_planner"), "support", net_total, proj)
-        add_comm(proj.get("custom_assistant_1"), "assistant", net_total, proj)
-        add_comm(proj.get("custom_assistant_2"), "assistant", net_total, proj)
+        is_dest = "destination" in (proj_details[proj["name"]]["wedding_type"] or "").lower()
+        add_comm(proj.get("custom_lead_planner"), "lead", net_total, proj, is_dest)
+        add_comm(proj.get("custom_support_planner"), "support", net_total, proj, is_dest)
+        add_comm(proj.get("custom_assistant_1"), "assistant", net_total, proj, is_dest)
+        add_comm(proj.get("custom_assistant_2"), "assistant", net_total, proj, is_dest)
 
     # --- Build sales commission totals per employee ---
     # Sales commission is based on booking date, not wedding date
@@ -436,11 +465,7 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
     allowance_totals: dict[str, float] = {}
 
     for proj in projects:
-        proj_name = proj["name"]
-        try:
-            proj_detail = _get_project_data(client, proj_name)
-        except Exception:
-            continue
+        proj_detail = proj_details[proj["name"]]
         wedding_type = proj_detail["wedding_type"]
         service_type = proj_detail["service_type"]
 
@@ -448,6 +473,10 @@ def _apply_allowances_and_commissions(client: ERPNextClient, pe_name: str, start
                       "custom_assistant_1", "custom_assistant_2"]:
             emp_id = proj.get(field)
             if not emp_id or emp_id not in emp_map:
+                continue
+            wedding_date = so_date_map.get(proj["sales_order"], "")
+            if _on_probation(emp_map[emp_id], wedding_date):
+                log.info("allowance_skipped_probation", employee=emp_id, project=proj["name"], wedding_date=wedding_date)
                 continue
             rate = _get_rate(emp_map[emp_id], wedding_type, service_type)
             if rate > 0:
@@ -833,7 +862,7 @@ def _fetch_enriched_slips(client: ERPNextClient, pe_name: str) -> list[dict]:
     """Enriched slips of a Payroll Entry, sorted by display name."""
     # 1. Fetch basic slip list
     slips = client._get("/api/resource/Salary Slip", params={
-        "filters": json.dumps([["payroll_entry", "=", pe_name]]),
+        "filters": json.dumps([["payroll_entry", "=", pe_name], ["docstatus", "!=", 2]]),
         "fields": json.dumps(["name", "employee"]),
         "limit_page_length": 200,
     }).get("data", [])
@@ -959,6 +988,7 @@ def _to_staff_view(slip: dict) -> None:
     - Employee BHXH/BHYT/BHTN deductions collapse into one "Social Insurance (10.5%)"
       line at the position of the first of them (omitted when the sum is 0).
     - An "Income Tax" deduction line is always present (amount 0 when the slip has none).
+    - total_deduction is rebuilt from the lines kept, excluding "Salary Proration Adj".
     """
     slip["earnings"] = [e for e in slip["earnings"] if "Employer" not in (e["salary_component"] or "")]
     deductions = [d for d in slip["deductions"] if "Employer" not in (d["salary_component"] or "")]
@@ -972,6 +1002,9 @@ def _to_staff_view(slip: dict) -> None:
     if not any(d["salary_component"] == "Income Tax" for d in collapsed):
         collapsed.append({"salary_component": "Income Tax", "amount": 0})
     slip["deductions"] = collapsed
+    # gross_pay is already net of "Salary Proration Adj" (ERPNext books it as a deduction), so the
+    # staff total leaves it out: gross_pay - total_deduction == net_pay.
+    slip["total_deduction"] = sum(d["amount"] for d in collapsed if d["salary_component"] != "Salary Proration Adj")
     slip.pop("employer_bhxh", None)
 
 
