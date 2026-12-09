@@ -30,7 +30,12 @@ function RejectedReason({ expense, info }: { expense: Expense; info?: RowInfo })
 
 export function StatusBadge({ expense }: { expense: Expense }) {
   const s = expenseStatus(expense);
-  return <Badge variant={statusVariant(s)}>{s}</Badge>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Badge variant={statusVariant(s)}>{s}</Badge>
+      {expense.custom_confidential ? <Badge variant="secondary">Confidential</Badge> : null}
+    </span>
+  );
 }
 
 export function ReceiptThumb({ receipt, known, size }: { receipt?: Receipt; known: boolean; size: "sm" | "md" }) {

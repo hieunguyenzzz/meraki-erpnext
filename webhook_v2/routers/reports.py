@@ -9,11 +9,11 @@ GET /reports/wedding-expenses/projects   — lightweight project list for dropdo
 import json
 import uuid
 from datetime import date, timedelta
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from webhook_v2.services.erpnext import ERPNextClient
 from webhook_v2.services.leave_balance import build_pools
 from webhook_v2.core.logging import get_logger
-from webhook_v2.auth import require_roles, REPORT
+from webhook_v2.auth import require_roles, has_roles, REPORT, FINANCE
 
 log = get_logger(__name__)
 router = APIRouter(dependencies=[Depends(require_roles(*REPORT))])
@@ -270,6 +270,7 @@ def _wedding_projects_in_period(client: ERPNextClient, year: str, month: str) ->
 
 @router.get("/reports/wedding-expenses")
 def wedding_expense_report(
+    request: Request,
     project: str = "",
     year: str = Query("", pattern=r"^(\d{4})?$"),
     month: str = Query("", pattern=r"^([1-9]|1[0-2])?$"),
@@ -294,6 +295,10 @@ def wedding_expense_report(
             return {"data": [], "summary": {"total": 0.0, "approved": 0.0, "pending": 0.0, "count": 0, "counted": 0}, "categories": []}
         pis_filter = ["project", "in", list(names)]
 
+    pi_filters = [pis_filter, ["docstatus", "in", [0, 1]]]
+    if not has_roles(request, FINANCE):
+        pi_filters.append(["custom_confidential", "=", 0])
+
     # Constant number of ERPNext calls however many invoices there are. Lookups with long
     # `in` lists go over POST (frappe.client.get_list) so they cannot overflow a GET URL.
     rows_raw = _get_list(
@@ -304,7 +309,7 @@ def wedding_expense_report(
             "`tabPurchase Invoice Item`.idx", "`tabPurchase Invoice Item`.item_name",
             "`tabPurchase Invoice Item`.expense_account",
         ],
-        filters=[pis_filter, ["docstatus", "in", [0, 1]]],
+        filters=pi_filters,
         order_by="`tabPurchase Invoice`.posting_date desc, `tabPurchase Invoice`.creation desc",  # qualified: the item join also has `creation`
         limit_page_length=0,
     )

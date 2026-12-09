@@ -324,6 +324,7 @@ def _my_expenses(client: ERPNextClient, project: str, employee: str) -> list[dic
     rows = client._get("/api/resource/Purchase Invoice", params={
         "filters": json.dumps([
             ["docstatus", "in", [0, 1]], ["project", "=", project], ["custom_expense_staff", "=", employee],
+            ["custom_confidential", "=", 0],  # confidential expenses are Finance-only
         ]),
         "fields": json.dumps([
             "name", "posting_date", "grand_total", "docstatus", "custom_rejected",

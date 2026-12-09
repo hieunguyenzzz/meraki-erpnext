@@ -40,7 +40,7 @@ export function useExpenseData() {
     meta: {
       fields: [
         "name", "supplier", "supplier_name", "posting_date", "grand_total", "status",
-        "docstatus", "custom_rejected", "against_expense_account", "project",
+        "docstatus", "custom_rejected", "custom_confidential", "against_expense_account", "project",
       ],
     },
   });

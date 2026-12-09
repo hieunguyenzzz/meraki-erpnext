@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { formatVNDFull, formatVNDPlain } from "@/lib/format";
 import { FINANCE_ROLES, hasModuleAccess } from "@/lib/roles";
 import { DetailCard, Fact, Facts } from "./DetailCard";
+import { ConfidentialToggle } from "./expense-detail/ConfidentialToggle";
 import { DecisionCard } from "./expense-detail/DecisionCard";
 import { ReceiptsCard } from "./expense-detail/ReceiptsCard";
 import { EditExpenseSheet } from "./expenses/EditExpenseSheet";
@@ -63,6 +64,7 @@ export default function ExpenseDetailPage() {
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{expense.name}</span>
             <Badge variant={statusVariant(status)}>{status}</Badge>
+            {expense.custom_confidential ? <Badge variant="secondary">Confidential</Badge> : null}
           </div>
         </div>
         <span title={canEdit(record) ? undefined : lockedNote(record)}>
@@ -71,6 +73,7 @@ export default function ExpenseDetailPage() {
           </Button>
         </span>
       </header>
+      <ConfidentialToggle piName={expense.name} confidential={!!expense.custom_confidential} />
       {!canEdit(record) && <p className="-mt-2 text-sm text-muted-foreground">{lockedNote(record)}</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
