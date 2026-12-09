@@ -7,6 +7,7 @@ export interface Expense {
   status: string;
   docstatus: number;
   custom_rejected: number | null;
+  custom_confidential?: number | null;
   against_expense_account: string;
   project: string;
 }

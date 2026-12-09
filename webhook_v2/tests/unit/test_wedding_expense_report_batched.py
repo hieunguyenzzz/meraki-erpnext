@@ -1,5 +1,7 @@
 """Wedding expense report: constant ERPNext calls, approved-only totals and categories (MWP-121)."""
 
+from unittest.mock import MagicMock
+
 from webhook_v2.routers import reports
 
 
@@ -35,9 +37,10 @@ class FakeClient:
         raise AssertionError(body["doctype"])
 
 
-def run(client, monkeypatch, **kw):
+def run(client, monkeypatch, finance=True, **kw):
     monkeypatch.setattr(reports, "ERPNextClient", lambda: client)
-    return reports.wedding_expense_report(**{"project": "", "year": "2026", "month": "", **kw})
+    monkeypatch.setattr(reports, "has_roles", lambda request, roles: finance)
+    return reports.wedding_expense_report(MagicMock(), **{"project": "", "year": "2026", "month": "", **kw})
 
 
 def test_calls_are_constant(monkeypatch):
@@ -75,3 +78,18 @@ def test_receipt_failure_keeps_the_report(monkeypatch):
     c._post = flaky
     out = run(c, monkeypatch)
     assert len(out["data"]) == 3 and out["data"][0]["receipt_url"] is None
+
+
+def test_confidential_filter_only_for_non_finance(monkeypatch):
+    for finance in (False, True):
+        c = FakeClient(3)
+        orig = c._post
+
+        def spy(endpoint, body=None, c=c, orig=orig):
+            if body["doctype"] == "Purchase Invoice":
+                c.pi_filters = body["filters"]
+            return orig(endpoint, body)
+
+        c._post = spy
+        run(c, monkeypatch, finance=finance)
+        assert (["custom_confidential", "=", 0] in c.pi_filters) is (not finance)

@@ -209,6 +209,7 @@ export function ExpenseRow({ exp, employees, weddingTeam, categories: expenseCat
               <td className="px-3 py-2 text-right">{formatVNDFull(exp.amount)}</td>
               <td className="px-3 py-2">
                 <Badge variant={exp.status === "Approved" ? "success" : exp.status === "Rejected" ? "destructive" : "warning"}>{exp.status}</Badge>
+                {exp.confidential && <Badge variant="secondary" className="ml-1">Confidential</Badge>}
               </td>
               <td className="px-3 py-2">
                 <div className="flex gap-1">

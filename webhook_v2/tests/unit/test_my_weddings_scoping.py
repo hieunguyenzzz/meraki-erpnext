@@ -207,6 +207,7 @@ def test_my_expenses_filters_on_employee():
     mw._my_expenses(_route_aware_client(PIS, calls), "PROJ-1", "HR-EMP-1")
     filters = json.loads(calls[0][1]["filters"])
     assert ["custom_expense_staff", "=", "HR-EMP-1"] in filters and ["project", "=", "PROJ-1"] in filters
+    assert ["custom_confidential", "=", 0] in filters  # MWP-138: confidential expenses stay Finance-only
 
 
 def _contacts(client, privileged, employee="HR-EMP-2"):
