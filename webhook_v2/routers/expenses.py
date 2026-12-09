@@ -240,14 +240,19 @@ async def scan_bill(file: UploadFile = File(...)):
     return result
 
 
-def _get_pi_or_404(client: ERPNextClient, pi_name: str, user: str, action: str) -> dict:
+def _get_pi_or_404(client: ERPNextClient, pi_name: str, user: str, action: str, request: Request) -> dict:
+    """Load a PI; a confidential one is a 404 for non-Finance callers, so its existence never leaks."""
     try:
-        return client._get(f"/api/resource/Purchase Invoice/{pi_name}").get("data", {})
+        pi = client._get(f"/api/resource/Purchase Invoice/{pi_name}").get("data", {})
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
             log.warning(f"receipt_{action}_pi_not_found", pi=pi_name, user=user)
             raise HTTPException(status_code=404, detail="Purchase Invoice not found")
         raise
+    if pi.get("custom_confidential") and not has_roles(request, FINANCE):
+        log.warning("expense_confidential_hidden", pi=pi_name, user=user, action=action)
+        raise HTTPException(status_code=404, detail="Purchase Invoice not found")
+    return pi
 
 
 def _check_receipt_delete_allowed(request: Request, pi: dict, pi_name: str, user: str) -> None:
@@ -307,7 +312,7 @@ async def attach_receipt(pi_name: str, request: Request, file: UploadFile = File
     user = request.state.user
     client = ERPNextClient()
 
-    pi = _get_pi_or_404(client, pi_name, user, "attach")
+    pi = _get_pi_or_404(client, pi_name, user, "attach", request)
 
     if not pi.get("project") and not has_roles(request, FINANCE):
         log.warning("receipt_attach_denied", pi=pi_name, user=user, reason="non-wedding expense")
@@ -358,7 +363,7 @@ def delete_receipt(pi_name: str, request: Request):
     user = request.state.user
     client = ERPNextClient()
 
-    pi = _get_pi_or_404(client, pi_name, user, "delete")
+    pi = _get_pi_or_404(client, pi_name, user, "delete", request)
     _check_receipt_delete_allowed(request, pi, pi_name, user)
 
     try:
@@ -756,7 +761,7 @@ def set_expense_confidential(pi_name: str, body: ConfidentialRequest, request: R
     """
     user = request.state.user
     client = ERPNextClient()
-    _get_pi_or_404(client, pi_name, user, "confidential")
+    _get_pi_or_404(client, pi_name, user, "confidential", request)
     value = 1 if body.confidential else 0
     client._post("/api/method/frappe.client.set_value", {
         "doctype": "Purchase Invoice", "name": pi_name,
@@ -1127,7 +1132,7 @@ def edit_expense(pi_name: str, req: EditExpenseRequest, request: Request):
     if req.amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be greater than 0")
 
-    pi = client._get(f"/api/resource/Purchase Invoice/{pi_name}").get("data", {})
+    pi = _get_pi_or_404(client, pi_name, request.state.user, "edit", request)
     if not pi:
         raise HTTPException(status_code=404, detail="Purchase Invoice not found")
 
@@ -1186,7 +1191,7 @@ def delete_expense(pi_name: str, request: Request):
     """
     client = ERPNextClient()
 
-    pi = client._get(f"/api/resource/Purchase Invoice/{pi_name}").get("data", {})
+    pi = _get_pi_or_404(client, pi_name, request.state.user, "delete_expense", request)
     if not pi:
         raise HTTPException(status_code=404, detail="Purchase Invoice not found")
 

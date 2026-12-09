@@ -71,3 +71,45 @@ def test_toggle_route_is_finance_gated():
     with patch("webhook_v2.auth.get_current_user", return_value="u@example.com"), \
          patch("webhook_v2.auth._get_user_roles", return_value={"Accounts Manager"}):
         dep(request)  # no raise
+
+
+# --- per-PI routes: a confidential PI is a 404 for non-Finance, whatever the route (MWP-138) ---
+
+CONF_PI = {"name": "PI-1", "project": "PROJ-1", "docstatus": 0, "custom_confidential": 1, "items": [{"item_name": "x"}]}
+
+
+async def _empty_read():
+    return b""
+
+
+@pytest.mark.parametrize("route", ["attach", "delete_receipt", "edit", "delete"])
+def test_non_finance_gets_404_on_confidential_pi(route):
+    client = MagicMock()
+    client._get.return_value = {"data": dict(CONF_PI)}
+    request = MagicMock()
+    request.state.user = "u@example.com"
+    calls = {
+        "attach": lambda: __import__("asyncio").run(expenses.attach_receipt("PI-1", request, file=MagicMock(read=_empty_read))),
+        "delete_receipt": lambda: expenses.delete_receipt("PI-1", request),
+        "edit": lambda: expenses.edit_expense("PI-1", expenses.EditExpenseRequest(amount=5), request),
+        "delete": lambda: expenses.delete_expense("PI-1", request),
+    }
+    with patch.object(expenses, "ERPNextClient", return_value=client), \
+         patch.object(expenses, "has_roles", return_value=False):
+        with pytest.raises(HTTPException) as e:
+            calls[route]()
+    assert (e.value.status_code, e.value.detail) == (404, "Purchase Invoice not found")
+    client._delete.assert_not_called()
+    client._put.assert_not_called()
+
+
+def test_finance_passes_the_confidential_check():
+    client = MagicMock()
+    client._get.return_value = {"data": dict(CONF_PI)}
+    request = MagicMock()
+    with patch.object(expenses, "has_roles", return_value=True):
+        assert expenses._get_pi_or_404(client, "PI-1", "fin@example.com", "edit", request)["name"] == "PI-1"
+    # and a non-confidential PI is untouched for planners
+    client._get.return_value = {"data": {**CONF_PI, "custom_confidential": 0}}
+    with patch.object(expenses, "has_roles", return_value=False):
+        assert expenses._get_pi_or_404(client, "PI-1", "u@example.com", "edit", request)["name"] == "PI-1"
