@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { usePermissions } from "@refinedev/core";
 import { Loader2, NotebookPen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AmountField } from "./add-expense/AmountField";
@@ -26,6 +27,8 @@ export default function AddExpensePage() {
   const assignedIds = useMemo(() => new Set(assigned.map((w) => w.id)), [assigned]);
   const today = todayVN();
   const { data: roles } = usePermissions<string[]>({});
+  // Same roles the backend allows to mark an expense confidential (FINANCE).
+  const isFinance = hasModuleAccess(roles ?? [], FINANCE_ROLES);
   // Same roles the backend allows to add a category (PLANNER_OR_FINANCE).
   const canAddCategory = hasModuleAccess(roles ?? [], [...PLANNER_ROLES, ...FINANCE_ROLES]);
 
@@ -36,6 +39,7 @@ export default function AddExpensePage() {
   const [description, setDescription] = useState("");
   const [note, setNote] = useState("");
   const [showNote, setShowNote] = useState(false);
+  const [confidential, setConfidential] = useState(false);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [recents, setRecents] = useState<string[]>(loadRecents);
@@ -120,6 +124,7 @@ export default function AddExpensePage() {
         // Backend requires a description: fall back to the category name when only a photo was given.
         description: description.trim() || categoryLabel(category),
         staff: employeeId || "",
+        confidential,
       });
       rememberCategory(category);
       setRecents(loadRecents());
@@ -134,7 +139,7 @@ export default function AddExpensePage() {
 
   function addAnother() {
     setSaved(null);
-    setAmount(""); setCategory(""); setDescription(""); setNote(""); setShowNote(false);
+    setAmount(""); setCategory(""); setDescription(""); setNote(""); setShowNote(false); setConfidential(false);
     setReceipt(null); setErrors({}); setFormError(null);
   }
 
@@ -197,13 +202,22 @@ export default function AddExpensePage() {
             {errors.proof && <p role="alert" className="mt-2 text-sm text-destructive">{errors.proof}</p>}
           </div>
 
-          {showNote ? (
-            <Textarea aria-label="Note" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for Finance (optional)" />
-          ) : (
-            <button type="button" onClick={() => setShowNote(true)} className="flex h-11 items-center gap-2 self-start text-sm font-semibold text-primary">
-              <NotebookPen className="h-4 w-4" aria-hidden />Add a note
-            </button>
-          )}
+          {/* One row, so the tick stays above the pinned save bar on phones */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            {isFinance && (
+              <label className="flex h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                <Checkbox checked={confidential} onCheckedChange={(v) => setConfidential(!!v)} />
+                <span>Confidential <span className="font-normal text-muted-foreground">Finance only</span></span>
+              </label>
+            )}
+            {showNote ? (
+              <Textarea aria-label="Note" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for Finance (optional)" />
+            ) : (
+              <button type="button" onClick={() => setShowNote(true)} className="flex h-11 items-center gap-2 text-sm font-semibold text-primary">
+                <NotebookPen className="h-4 w-4" aria-hidden />Add a note
+              </button>
+            )}
+          </div>
 
           {/* Thumb-reach save: pinned above the bottom bar on phones, inline on desktop */}
           <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom,0px))] z-10 -mx-4 bg-background/95 px-4 pb-2 pt-3 backdrop-blur md:static md:mx-0 md:bg-transparent md:p-0">
