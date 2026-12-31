@@ -193,13 +193,11 @@ Other notes: {form.otherNotes}"""
         lead_data["custom_wedding_date_raw"] = form.weddingDate
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", form.weddingDate.strip()):
             lead_data["custom_wedding_date"] = form.weddingDate.strip()
-    # Budget is free text (e.g. "40,000 USD"); store as raw (what the UI displays)
-    # and also try to parse a numeric amount for the Currency field.
+    # Budget is free text (e.g. "40,000 USD", "550,000,000-630,000,000 vnd"); store it as
+    # typed, which is what the UI shows. A number parsed from a range can overflow the
+    # Currency field and lose the whole lead.
     if form.budget:
         lead_data["custom_budget_raw"] = form.budget
-        budget_amount = _parse_budget_amount(form.budget)
-        if budget_amount is not None:
-            lead_data["custom_estimated_budget"] = budget_amount
     if guest_count:
         lead_data["custom_guest_count_raw"] = guest_count
         if guest_count.isdigit():
@@ -325,13 +323,3 @@ def _map_relationship(role: str) -> str:
         return "Friend of Bride/Groom"
     return "Other" if role.strip() else ""
 
-
-def _parse_budget_amount(budget: str) -> float | None:
-    """Extract a numeric amount from free-text budget (e.g. "35,000 USD" -> 35000)."""
-    digits = re.sub(r"[^\d.]", "", budget)
-    if not digits:
-        return None
-    try:
-        return float(digits)
-    except ValueError:
-        return None
