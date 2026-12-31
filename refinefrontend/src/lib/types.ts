@@ -23,6 +23,12 @@ export interface Employee {
   custom_sales_commission_pct?: number;
   custom_full_package_commission_pct?: number;
   custom_partial_package_commission_pct?: number;
+  custom_fixed_lead_hcm?: number;
+  custom_fixed_lead_dest?: number;
+  custom_fixed_support_hcm?: number;
+  custom_fixed_support_dest?: number;
+  custom_fixed_assistant_hcm?: number;
+  custom_fixed_assistant_dest?: number;
   custom_insurance_salary?: number;
   custom_number_of_dependents?: number;
   relieving_date?: string;
