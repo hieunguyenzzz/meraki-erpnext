@@ -456,19 +456,19 @@ self.addEventListener('notificationclick', (event) => {
 
 #### 2.6 Trigger Notifications
 
-Integrate with email processor to send notifications:
+Send a notification when the website form creates a lead:
 
 ```python
-# webhook_v2/processors/backfill.py - Add notification trigger
+# webhook_v2/routers/inquiry.py - Add notification trigger
 
-async def process_email(email: Email):
+async def create_website_inquiry(form: WebsiteInquiryForm):
     # ... existing lead creation logic ...
 
     if lead_created:
         # Send push notification to all subscribed users
         await push_service.notify_all_users(
             title="New Lead",
-            body=f"New lead from {email.sender_name}",
+            body=f"New lead from {couple_name}",
             data={
                 "type": "new_lead",
                 "lead_id": lead_id

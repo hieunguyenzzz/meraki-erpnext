@@ -69,7 +69,7 @@ def get_logger(name: str = None) -> structlog.stdlib.BoundLogger:
 
     Usage:
         log = get_logger(__name__)
-        log.info("processing_email", email_id=123, classification="new_lead")
+        log.info("lead_created", lead_name="CRM-LEAD-2026-00042")
     """
     return structlog.get_logger(name)
 
@@ -79,8 +79,8 @@ def bind_context(**kwargs) -> None:
     Bind context variables that will be included in all subsequent log entries.
 
     Usage:
-        bind_context(email_id=123, message_id="abc")
-        log.info("processing")  # Will include email_id and message_id
+        bind_context(correlation_id="abc")
+        log.info("processing")  # Will include correlation_id
     """
     structlog.contextvars.bind_contextvars(**kwargs)
 

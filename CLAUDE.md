@@ -83,7 +83,7 @@ Deployed via **Dokploy** on OVH server (139.99.9.132).
 | React Frontend | https://app.merakiwp.com | Main entry point |
 | ERPNext | Internal only | Accessed via React nginx proxy |
 | Wedding Planner Agent | Internal only | Via `/planner-api/` proxy |
-| Email Processor | Internal only | Fetches via IMAP |
+| Backend (`webhook_v2`, container `email-processor-v2`) | Internal only | Via `/inquiry-api/` proxy |
 
 **Production Credentials:**
 - ERPNext Admin: `Administrator` / `admin123`
@@ -95,14 +95,6 @@ Deployed via **Dokploy** on OVH server (139.99.9.132).
 - Compose app: `meraki-erp`
 - Compose file: `docker-compose.prod.yml`
 - Source: GitHub `hieunguyenzzz/meraki-erpnext` (main branch)
-
-**Scheduled Tasks (Dokploy):**
-- `Email Backfill`: `*/10 * * * *` - Processes emails → creates leads/communications
-
-**Email Processing:**
-- IMAP: `contact@merakiweddingplanner.com` (Zoho)
-- Auto-fetch: Every 5 minutes (built-in)
-- Backfill: Every 10 minutes (Dokploy schedule)
 
 ```bash
 # SSH to OVH
@@ -222,27 +214,10 @@ Todo → In Progress → PR Submitted → Testing → Done
 - Move ticket to "Done" if tests pass
 - Move back to "In Progress" if issues found (with details)
 
-## Email Processing (webhook_v2)
+## Leads
 
-The `webhook_v2/` directory contains the email processing pipeline that:
-1. Fetches emails from Zoho IMAP and stores in PostgreSQL
-2. Classifies emails using Gemini AI
-3. Creates Leads and Communications in ERPNext
-
-See **[docs/webhook_v2_operations.md](./docs/webhook_v2_operations.md)** for:
-- How to flush and re-process leads/communications
-- Diagnosing duplicates and missing data
-- Useful PostgreSQL and ERPNext API queries
-- Notes on ERPNext API authentication issues
-
-**Key commands:**
-```bash
-# Run backfill (process stored emails to ERPNext)
-docker compose exec email-processor-v2 python -m webhook_v2.processors.backfill --since 2026-02-06
-
-# Check stats
-docker compose exec email-processor-v2 python -c "from webhook_v2.services.erpnext import ERPNextClient; c = ERPNextClient(); print(c._get('/api/resource/Lead', params={'limit_page_length': 1000}))"
-```
+Website enquiries create a CRM Lead directly: the site's contact form posts to `/inquiry-api/website-inquiry` (`webhook_v2/routers/inquiry.py`).
+Emails are not read or classified; staff move leads through the stages by hand. Conversations stored on older leads come from the email classification that was removed.
 
 ## React Frontend
 

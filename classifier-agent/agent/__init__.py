@@ -1,5 +1,5 @@
 """
-Classifier Agent - Standalone AI classification service using Google ADK.
+Classifier Agent - reads expense bill photos with Gemini.
 """
 
 __version__ = "1.0.0"
