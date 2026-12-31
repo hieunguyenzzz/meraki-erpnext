@@ -19,6 +19,11 @@ log = get_logger(__name__)
 
 router = APIRouter()
 
+# ERPNext rejects the whole Lead when a Data field is longer than this. The full text stays in the notes.
+DATA_FIELD_MAX = 140
+# Copy of Frappe's PHONE_NUMBER_PATTERN: a phone that does not match also rejects the whole Lead.
+ERP_PHONE_PATTERN = re.compile(r"([0-9\ \+\_\-\,\.\*\#\(\)]){1,20}$")
+
 
 class InquiryForm(BaseModel):
     couple_names: str
@@ -159,6 +164,7 @@ async def create_website_inquiry(
     notes_text = f"""Language: {form.lang}
 Role: {form.role}
 Partner name: {form.partnerName}
+Phone: {form.phone}
 Current location: {form.location}
 Wedding date: {form.weddingDate}
 Venue: {form.venue}
@@ -173,18 +179,19 @@ Other notes: {form.otherNotes}"""
         "first_name": form.firstName,
         "last_name": form.lastName,
         "email_id": form.email,
-        "mobile_no": form.phone,
         "source": _map_referral(referral),
         "status": "Lead",
         "notes": [{"note": notes_text}],
         "custom_couple_name": couple_name,
     }
+    if ERP_PHONE_PATTERN.match(form.phone.strip()):
+        lead_data["mobile_no"] = form.phone.strip()
     if form.role:
         lead_data["custom_relationship"] = _map_relationship(form.role)
     if form.partnerName:
-        lead_data["custom_partner_name"] = form.partnerName
+        lead_data["custom_partner_name"] = form.partnerName[:DATA_FIELD_MAX]
     if form.location:
-        lead_data["custom_current_location"] = form.location
+        lead_data["custom_current_location"] = form.location[:DATA_FIELD_MAX]
     if extra_events:
         lead_data["custom_extra_events"] = extra_events
     # Wedding date: keep the raw text for display; also set the parsed Date field
@@ -193,19 +200,17 @@ Other notes: {form.otherNotes}"""
         lead_data["custom_wedding_date_raw"] = form.weddingDate
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", form.weddingDate.strip()):
             lead_data["custom_wedding_date"] = form.weddingDate.strip()
-    # Budget is free text (e.g. "40,000 USD"); store as raw (what the UI displays)
-    # and also try to parse a numeric amount for the Currency field.
+    # Budget is free text (e.g. "40,000 USD", "550,000,000-630,000,000 vnd"); store it as
+    # typed, which is what the UI shows. A number parsed from a range can overflow the
+    # Currency field and lose the whole lead.
     if form.budget:
-        lead_data["custom_budget_raw"] = form.budget
-        budget_amount = _parse_budget_amount(form.budget)
-        if budget_amount is not None:
-            lead_data["custom_estimated_budget"] = budget_amount
+        lead_data["custom_budget_raw"] = form.budget[:DATA_FIELD_MAX]
     if guest_count:
         lead_data["custom_guest_count_raw"] = guest_count
         if guest_count.isdigit():
             lead_data["custom_guest_count"] = int(guest_count)
     if form.venue:
-        lead_data["custom_wedding_venue"] = form.venue
+        lead_data["custom_wedding_venue"] = form.venue[:DATA_FIELD_MAX]
 
     try:
         client = ERPNextClient()
@@ -324,14 +329,3 @@ def _map_relationship(role: str) -> str:
     if any(k in lower for k in ("friend", "family", "bạn")):
         return "Friend of Bride/Groom"
     return "Other" if role.strip() else ""
-
-
-def _parse_budget_amount(budget: str) -> float | None:
-    """Extract a numeric amount from free-text budget (e.g. "35,000 USD" -> 35000)."""
-    digits = re.sub(r"[^\d.]", "", budget)
-    if not digits:
-        return None
-    try:
-        return float(digits)
-    except ValueError:
-        return None

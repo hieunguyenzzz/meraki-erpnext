@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useList } from "@refinedev/core";
+import { useList, type BaseRecord } from "@refinedev/core";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryState, parseAsStringLiteral } from "nuqs";
 import { Plus } from "lucide-react";
@@ -13,9 +13,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 
 // Simplified Lead-only CRM: All stages use Lead doctype (no Opportunity conversion)
-// Drag and drop disabled - leads are moved via webhook API only
+// Drag and drop disabled - the stage is changed on the lead page
 
 const STAGE_VALUES = COLUMNS.map((c) => c.key);
+
+/** Website leads store the couple's location in custom_current_location, older email leads in city. */
+function leadLocation(lead: BaseRecord): string {
+  return (lead.custom_current_location || lead.city || "").trim();
+}
 
 export default function KanbanPage() {
   const [createOpen, setCreateOpen] = useState(false);
@@ -29,12 +34,12 @@ export default function KanbanPage() {
   const locationFilter = locationParam || null;
   const setLocationFilter = (loc: string | null) => setLocationParam(loc ?? "");
 
-  // Fetch Leads with city field for location filter
+  // Fetch Leads with their location for the location filter
   const { result: leadsResult, query: leadsQuery } = useList({
     resource: "Lead",
     pagination: { mode: "off" },
     meta: {
-      fields: ["name", "lead_name", "status", "email_id", "phone", "creation", "city",
+      fields: ["name", "lead_name", "status", "email_id", "phone", "creation", "city", "custom_current_location",
         "source", "custom_wedding_date", "custom_wedding_date_raw", "custom_budget_raw"],
     },
   });
@@ -97,8 +102,9 @@ export default function KanbanPage() {
   const leadLocationMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const lead of leadsResult?.data ?? []) {
-      if (lead.city) {
-        map.set(lead.name, lead.city);
+      const location = leadLocation(lead);
+      if (location) {
+        map.set(lead.name, location);
       }
     }
     return map;
@@ -108,8 +114,9 @@ export default function KanbanPage() {
   const availableLocations = useMemo(() => {
     const locations = new Set<string>();
     for (const lead of leadsResult?.data ?? []) {
-      if (lead.city && lead.city.trim()) {
-        locations.add(lead.city.trim());
+      const location = leadLocation(lead);
+      if (location) {
+        locations.add(location);
       }
     }
     return Array.from(locations).sort();
