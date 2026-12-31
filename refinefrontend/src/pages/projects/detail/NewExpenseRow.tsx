@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Camera, Check, ChevronsUpDown, Loader2, Paperclip, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,16 +17,18 @@ interface Props {
   projectName: string;
   weddingTeam: Employee[];
   categories: ExpenseCategory[];
+  /** Only Finance may mark an expense confidential. */
+  isFinance: boolean;
   onCategoryCreated: (c: ExpenseCategory) => void;
   onError: (message: string | null) => void;
   onSaved: () => void;
   onCancel: () => void;
 }
 
-const blank = () => ({ date: todayVN(), description: "", amount: "", category: "", staff: "", note: "" });
+const blank = () => ({ date: todayVN(), description: "", amount: "", category: "", staff: "", note: "", confidential: false });
 
 /** Inline "add expense" row at the top of the expenses table. */
-export function NewExpenseRow({ projectName, weddingTeam, categories: expenseCategories, onCategoryCreated, onError: setExpenseError, onSaved, onCancel }: Props) {
+export function NewExpenseRow({ projectName, weddingTeam, categories: expenseCategories, isFinance, onCategoryCreated, onError: setExpenseError, onSaved, onCancel }: Props) {
   const [newExpense, setNewExpense] = useState(blank);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [expenseFile, setExpenseFile] = useState<File | null>(null);
@@ -75,6 +78,7 @@ export function NewExpenseRow({ projectName, weddingTeam, categories: expenseCat
           category: newExpense.category,
           ...(newExpense.staff ? { staff: newExpense.staff } : {}),
           ...(newExpense.note.trim() ? { note: newExpense.note.trim() } : {}),
+          ...(newExpense.confidential ? { confidential: true } : {}),
         }),
       });
       if (!resp.ok) {
@@ -110,6 +114,12 @@ export function NewExpenseRow({ projectName, weddingTeam, categories: expenseCat
           onChange={e => setNewExpense({ ...newExpense, description: e.target.value })} />
         <Input className="h-8 w-full mt-1" placeholder="Note (optional)" maxLength={1000} value={newExpense.note}
           onChange={e => setNewExpense({ ...newExpense, note: e.target.value })} />
+        {isFinance && (
+          <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <Checkbox checked={newExpense.confidential} onCheckedChange={(v) => setNewExpense({ ...newExpense, confidential: !!v })} />
+            <span>Confidential <span className="font-normal text-muted-foreground">Finance only</span></span>
+          </label>
+        )}
       </td>
       <td className="px-3 py-2">
         <Select value={newExpense.staff || "__none__"} onValueChange={v => setNewExpense({ ...newExpense, staff: v === "__none__" ? "" : v })}>

@@ -188,6 +188,7 @@ export function ExpensesTab({ w, data }: Props) {
                 projectName={name}
                 weddingTeam={weddingTeam}
                 categories={expenseCategories}
+                isFinance={isFinance}
                 onCategoryCreated={(c) => setExpenseCategories((prev) => [...prev, c])}
                 onError={setExpenseError}
                 onSaved={() => { setAddingExpense(false); fetchExpenses(); }}

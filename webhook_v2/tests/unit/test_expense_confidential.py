@@ -196,3 +196,42 @@ def test_receipt_privacy_follows_the_flag(confidential):
             category="Khác - MWP", supplier="S", staff="", note="", receipt=_receipt(), confidential=confidential))
         asyncio.run(expenses.attach_receipt("PI-1", request, file=_receipt(), replace=False, is_private=False))
     assert [c.kwargs["is_private"] for c in client.upload_file.call_args_list] == [confidential, confidential]
+
+
+def _set_confidential(value, files=("F1", "F2"), put_error=None):
+    client = MagicMock()
+    client._get.side_effect = lambda url, params=None: {"data": [{"name": f} for f in files] if url == "/api/resource/File" else dict(CONF_PI)}
+    client._put.side_effect = put_error
+    with patch.object(expenses, "ERPNextClient", return_value=client), patch.object(expenses, "has_roles", return_value=True):
+        try:
+            return client, expenses.set_expense_confidential("PI-1", expenses.ConfidentialRequest(confidential=value), MagicMock())
+        except HTTPException as e:
+            return client, e
+
+
+def test_marking_confidential_makes_existing_receipts_private():
+    client, out = _set_confidential(True)
+    assert out["confidential"] is True
+    assert [c.args for c in client._put.call_args_list] == [
+        ("/api/resource/File/F1", {"is_private": 1}), ("/api/resource/File/F2", {"is_private": 1})]
+
+
+def test_failed_receipt_conversion_is_reported_and_flag_stays_set():
+    client, out = _set_confidential(True, put_error=RuntimeError("disk"))
+    assert out.status_code == 502
+    client._post.assert_called_once()
+
+
+def test_clearing_the_flag_does_not_publish_receipts():
+    client, _ = _set_confidential(False)
+    client._put.assert_not_called()
+
+
+@pytest.mark.parametrize("confidential", [True, False])
+def test_quick_expense_flag(confidential):
+    client = MagicMock()
+    client._post.return_value = {"data": {"name": "PI-1"}}
+    with patch.object(expenses, "ERPNextClient", return_value=client), patch.object(expenses, "_mark_pi_paid"):
+        expenses.create_quick_expense(expenses.QuickExpenseRequest(
+            date="2026-12-31", description="x", amount=1, account="Khác - MWP", confidential=confidential))
+    assert ("custom_confidential" in client._post.call_args_list[0].args[1]) is confidential

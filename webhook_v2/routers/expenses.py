@@ -48,6 +48,7 @@ class QuickExpenseRequest(BaseModel):
     amount: float
     account: str           # GL debit account code
     project: str | None = None
+    confidential: bool = False  # hidden from everyone except Finance
 
 
 class SupplierInvoiceItem(BaseModel):
@@ -299,6 +300,22 @@ def _delete_receipt_files(client: ERPNextClient, pi_name: str, keep: str | None 
     return deleted
 
 
+def _make_receipts_private(client: ERPNextClient, pi_name: str) -> int:
+    """Turn the PI's public receipt files private. Frappe moves the file, so the old public URL stops working."""
+    files = client._get("/api/resource/File", params={
+        "filters": json.dumps([
+            ["attached_to_doctype", "=", "Purchase Invoice"],
+            ["attached_to_name", "=", pi_name],
+            ["is_private", "=", 0],
+        ]),
+        "fields": json.dumps(["name"]),
+        "limit_page_length": 0,
+    }).get("data", [])
+    for f in files:
+        client._put(f"/api/resource/File/{f['name']}", {"is_private": 1})
+    return len(files)
+
+
 @router.post("/expense/{pi_name}/attach", dependencies=[Depends(require_roles(*PLANNER_OR_FINANCE))])
 async def attach_receipt(pi_name: str, request: Request, file: UploadFile = File(...), replace: bool = Form(False),
                          is_private: bool = Form(False)):
@@ -485,6 +502,8 @@ def create_quick_expense(req: QuickExpenseRequest):
     if req.project:
         pi_values["project"] = req.project
         pi_values["items"][0]["project"] = req.project
+    if req.confidential:
+        pi_values["custom_confidential"] = 1
 
     try:
         pi_resp = client._post("/api/resource/Purchase Invoice", pi_values)
@@ -504,7 +523,7 @@ def create_quick_expense(req: QuickExpenseRequest):
 
     _mark_pi_paid(client, pi_name)
 
-    log.info("quick_expense_created", pi=pi_name, amount=amount)
+    log.info("quick_expense_created", pi=pi_name, amount=amount, confidential=req.confidential)
     return {"purchase_invoice": pi_name}
 
 
@@ -759,6 +778,7 @@ def set_expense_confidential(pi_name: str, body: ConfidentialRequest, request: R
     """Finance marks an expense confidential (hidden from non-Finance) or clears it.
 
     The field is allow_on_submit, so this works on Draft and Submitted invoices.
+    Existing receipts become private too; clearing the flag leaves them private.
     """
     user = request.state.user
     client = ERPNextClient()
@@ -769,6 +789,14 @@ def set_expense_confidential(pi_name: str, body: ConfidentialRequest, request: R
         "fieldname": "custom_confidential", "value": value,
     })
     log.info("expense_confidential_set", user=user, pi=pi_name, value=value)
+    if body.confidential:
+        # After the flag, so a receipt uploaded meanwhile is already private.
+        try:
+            converted = _make_receipts_private(client, pi_name)
+        except Exception as e:
+            log.error("expense_receipts_private_failed", user=user, pi=pi_name, error=str(e), exc_info=True)
+            raise HTTPException(status_code=502, detail="Marked confidential, but its bill photo is still public. Please tick it again.")
+        log.info("expense_receipts_made_private", user=user, pi=pi_name, files=converted)
     return {"name": pi_name, "confidential": bool(value)}
 
 

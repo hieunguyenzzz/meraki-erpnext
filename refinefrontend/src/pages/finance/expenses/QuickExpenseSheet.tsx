@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useInvalidate } from "@refinedev/core";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -19,7 +20,7 @@ interface Props {
   onCategoryCreated: () => void;
 }
 
-const blank = () => ({ date: todayVN(), description: "", amount: "", category: "", wedding: "" });
+const blank = () => ({ date: todayVN(), description: "", amount: "", category: "", wedding: "", confidential: false });
 
 /** Finance-only quick expense: created already approved and paid (POST /expense/quick). */
 export function QuickExpenseSheet({ open, onOpenChange, weddings, isDesktop, onCategoryCreated }: Props) {
@@ -106,7 +107,7 @@ export function QuickExpenseSheet({ open, onOpenChange, weddings, isDesktop, onC
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: form.date, description: form.description, amount, account: form.category, project: form.wedding || null }),
+        body: JSON.stringify({ date: form.date, description: form.description, amount, account: form.category, project: form.wedding || null, confidential: form.confidential }),
       });
       if (!res.ok) throw await responseError(res, "Failed to create expense");
       const created = await res.json();
@@ -156,6 +157,10 @@ export function QuickExpenseSheet({ open, onOpenChange, weddings, isDesktop, onC
               <Combo label="Wedding" value={form.wedding} placeholder="Link to a wedding..." searchPlaceholder="Search weddings..."
                 items={weddings} clearable onChange={(v) => setForm({ ...form, wedding: v })} />
             </div>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+              <Checkbox checked={form.confidential} onCheckedChange={(v) => setForm({ ...form, confidential: !!v })} />
+              <span>Confidential <span className="font-normal text-muted-foreground">Finance only</span></span>
+            </label>
           </div>
           <SheetFooter className="shrink-0 gap-2 border-t px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <Button type="button" variant="outline" disabled={saving || creating} onClick={close}>Cancel</Button>
