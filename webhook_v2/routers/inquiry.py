@@ -21,6 +21,8 @@ router = APIRouter()
 
 # ERPNext rejects the whole Lead when a Data field is longer than this. The full text stays in the notes.
 DATA_FIELD_MAX = 140
+# Copy of Frappe's PHONE_NUMBER_PATTERN: a phone that does not match also rejects the whole Lead.
+ERP_PHONE_PATTERN = re.compile(r"([0-9\ \+\_\-\,\.\*\#\(\)]){1,20}$")
 
 
 class InquiryForm(BaseModel):
@@ -162,6 +164,7 @@ async def create_website_inquiry(
     notes_text = f"""Language: {form.lang}
 Role: {form.role}
 Partner name: {form.partnerName}
+Phone: {form.phone}
 Current location: {form.location}
 Wedding date: {form.weddingDate}
 Venue: {form.venue}
@@ -176,12 +179,13 @@ Other notes: {form.otherNotes}"""
         "first_name": form.firstName,
         "last_name": form.lastName,
         "email_id": form.email,
-        "mobile_no": form.phone,
         "source": _map_referral(referral),
         "status": "Lead",
         "notes": [{"note": notes_text}],
         "custom_couple_name": couple_name,
     }
+    if ERP_PHONE_PATTERN.match(form.phone.strip()):
+        lead_data["mobile_no"] = form.phone.strip()
     if form.role:
         lead_data["custom_relationship"] = _map_relationship(form.role)
     if form.partnerName:

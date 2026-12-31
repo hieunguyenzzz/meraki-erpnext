@@ -38,3 +38,14 @@ def test_long_answers_are_cut_to_the_field_and_kept_whole_in_the_notes(answer, f
     lead = _lead_sent_to_erpnext(**{answer: text})
     assert lead[field] == "x" * 140
     assert text in lead["notes"][0]["note"]
+
+
+def test_phone_erpnext_accepts_is_stored():
+    assert _lead_sent_to_erpnext(phone="+1 (416) 555-1234")["mobile_no"] == "+1 (416) 555-1234"
+
+
+@pytest.mark.parametrize("phone", ["0901234567 / 0907654321", "zalo 0901234567"])
+def test_phone_erpnext_would_reject_goes_to_the_notes_only(phone):
+    lead = _lead_sent_to_erpnext(phone=phone)
+    assert "mobile_no" not in lead
+    assert phone in lead["notes"][0]["note"]
