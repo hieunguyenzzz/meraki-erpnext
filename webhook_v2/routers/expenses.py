@@ -15,7 +15,7 @@ New (wedding expenses with approval):
 
 import asyncio
 import json
-from typing import Literal
+from typing import Annotated, Literal
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, File, Form
@@ -27,7 +27,7 @@ from webhook_v2.services.expense_rejection import add_rejection_comment, reason_
 from webhook_v2.core.logging import get_logger
 from webhook_v2.routers.wedding import _cancel, _delete_gl_entries, _delete_payment_ledger_entries
 from webhook_v2.routers.my_weddings import require_assigned_unless_privileged, bind_correlation_id
-from webhook_v2.auth import require_roles, has_roles, resolve_employee, PLANNER, FINANCE, WEDDING_MANAGER, DIRECTOR
+from webhook_v2.auth import get_current_user, require_roles, has_roles, resolve_employee, PLANNER, FINANCE, WEDDING_MANAGER, DIRECTOR
 
 log = get_logger(__name__)
 router = APIRouter()
@@ -71,6 +71,7 @@ class WeddingExpenseRequest(BaseModel):
     supplier: str = "Company Expense"
     staff: str | None = None  # Employee ID (e.g. "HR-EMP-00001") — who incurred the expense
     note: str | None = Field(None, max_length=1000)  # free-text note -> Purchase Invoice.remarks
+    confidential: bool = False  # hidden from everyone except Finance; only Finance may set it
 
     @field_validator("note", mode="before")
     @classmethod
@@ -846,6 +847,13 @@ def expense_descriptions():
 RECEIPT_STAFF_OVERRIDE_ROLES = FINANCE + WEDDING_MANAGER
 
 
+def _require_finance_to_mark_confidential(request: Request, req: WeddingExpenseRequest) -> None:
+    """Same rule as POST /expense/{pi}/confidential: refuse rather than silently save it visible."""
+    if req.confidential and not has_roles(request, FINANCE):
+        log.warning("expense_confidential_denied", user=get_current_user(request), project=req.project)
+        raise HTTPException(status_code=403, detail="Only Finance can mark an expense confidential")
+
+
 @router.post("/expense/wedding-with-receipt")
 async def create_wedding_expense_with_receipt(
     request: Request,
@@ -859,6 +867,7 @@ async def create_wedding_expense_with_receipt(
     staff: str = Form(""),
     note: str = Form(""),
     receipt: UploadFile | None = File(None),
+    confidential: Annotated[bool, Form()] = False,
 ):
     """Create a Draft PI and attach receipt in one atomic request.
 
@@ -877,8 +886,9 @@ async def create_wedding_expense_with_receipt(
     req = WeddingExpenseRequest(
         project=project or None, date=date, description=description,
         amount=amount, category=category, supplier=supplier,
-        staff=staff or None, note=note,
+        staff=staff or None, note=note, confidential=confidential,
     )
+    _require_finance_to_mark_confidential(request, req)
     req.staff = resolve_employee(request, req.staff, override_roles=RECEIPT_STAFF_OVERRIDE_ROLES)
     if req.project:
         # Staff without a planner/finance/expense-manager role may only log against their own weddings.
@@ -924,6 +934,7 @@ def create_wedding_expense(req: WeddingExpenseRequest, request: Request):
     to anyone who can reach this route (PLANNER or FINANCE) — the wedding
     team routinely logs expenses for each other, Finance still approves.
     """
+    _require_finance_to_mark_confidential(request, req)
     if req.staff:
         req.staff = resolve_employee(request, req.staff, override_roles=PLANNER_OR_FINANCE)
     return _create_wedding_expense_core(req, auto_approve=has_roles(request, DIRECTOR))
@@ -971,6 +982,8 @@ def _create_wedding_expense_core(req: WeddingExpenseRequest, auto_approve: bool 
         pi_values["items"][0]["project"] = req.project
     if req.staff:
         pi_values["custom_expense_staff"] = req.staff
+    if req.confidential:
+        pi_values["custom_confidential"] = 1
 
     try:
         pi_resp = client._post("/api/resource/Purchase Invoice", pi_values)
@@ -981,7 +994,7 @@ def _create_wedding_expense_core(req: WeddingExpenseRequest, auto_approve: bool 
     if not pi_name:
         raise HTTPException(status_code=500, detail="Purchase Invoice created but name not returned")
 
-    log.info("wedding_expense_created", pi=pi_name, project=req.project, amount=amount, has_note=bool(req.note))
+    log.info("wedding_expense_created", pi=pi_name, project=req.project, amount=amount, has_note=bool(req.note), confidential=req.confidential)
 
     status = "Pending"
     if auto_approve:

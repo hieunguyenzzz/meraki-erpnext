@@ -113,3 +113,58 @@ def test_finance_passes_the_confidential_check():
     client._get.return_value = {"data": {**CONF_PI, "custom_confidential": 0}}
     with patch.object(expenses, "has_roles", return_value=False):
         assert expenses._get_pi_or_404(client, "PI-1", "u@example.com", "edit", request)["name"] == "PI-1"
+
+
+# --- marking confidential while adding an expense: Finance only ---
+
+def _add(route, roles, confidential):
+    """Post through the real request parsing; returns (response, ERPNext client)."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    client = MagicMock()
+    client._post.return_value = {"data": {"name": "PI-1"}}
+    client._get.return_value = {"data": {"name": "PI-1"}}
+    app = FastAPI()
+    app.include_router(expenses.router)
+    body = {"date": "2026-12-31", "description": "x", "amount": 45000000, "category": "Lương CTV (Tax Free) - MWP"}
+    if confidential is not None:
+        body["confidential"] = confidential
+    with patch.object(expenses, "ERPNextClient", return_value=client), \
+         patch.object(expenses, "resolve_employee", return_value="HR-EMP-1"), \
+         patch("webhook_v2.auth.get_current_user", return_value="u@example.com"), \
+         patch.object(expenses, "get_current_user", return_value="u@example.com"), \
+         patch("webhook_v2.auth._get_user_roles", return_value=roles), \
+         patch.object(expenses, "_mark_pi_paid"), patch.object(expenses, "_notify_finance_managers"):
+        http = TestClient(app)
+        res = http.post(route, json=body) if route == "/expense/wedding" else http.post(route, data=body)
+    return res, client
+
+
+ADD_ROUTES = pytest.mark.parametrize("route", ["/expense/wedding-with-receipt", "/expense/wedding"])
+
+
+@ADD_ROUTES
+@pytest.mark.parametrize("roles", [{"Accounts User"}, {"Accounts Manager"}, {"System Manager"}])
+def test_finance_can_add_a_confidential_expense(route, roles):
+    """Set in the insert itself, so the expense is never briefly visible."""
+    res, client = _add(route, roles, True)
+    assert res.status_code == 200, res.text
+    endpoint, values = client._post.call_args_list[0].args
+    assert endpoint == "/api/resource/Purchase Invoice" and values["custom_confidential"] == 1
+
+
+@ADD_ROUTES
+@pytest.mark.parametrize("roles", [{"Projects User"}, {"Sales Manager"}])
+def test_non_finance_cannot_add_a_confidential_expense(route, roles):
+    res, client = _add(route, roles, True)
+    assert res.status_code == 403
+    client._post.assert_not_called()
+
+
+@ADD_ROUTES
+@pytest.mark.parametrize("confidential", [False, None])
+def test_planner_can_still_add_a_normal_expense(route, confidential):
+    res, client = _add(route, {"Projects User"}, confidential)
+    assert res.status_code == 200, res.text
+    assert "custom_confidential" not in client._post.call_args_list[0].args[1]

@@ -52,6 +52,7 @@ export interface ExpenseInput {
   description: string;
   note: string;
   staff: string;
+  confidential: boolean;
   receipt: File | null;
 }
 
@@ -65,6 +66,7 @@ export async function submitExpense(v: ExpenseInput): Promise<{ name: string; st
   fd.append("category", v.category);
   fd.append("staff", v.staff);
   fd.append("note", v.note.trim());
+  fd.append("confidential", String(v.confidential));
   if (v.receipt) fd.append("receipt", v.receipt);
   const res = await fetch("/inquiry-api/expense/wedding-with-receipt", { method: "POST", body: fd, credentials: "include" });
   if (!res.ok) throw await failure(res, "Could not save the expense");
