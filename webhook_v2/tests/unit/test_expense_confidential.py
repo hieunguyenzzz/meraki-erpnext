@@ -168,3 +168,31 @@ def test_planner_can_still_add_a_normal_expense(route, confidential):
     res, client = _add(route, {"Projects User"}, confidential)
     assert res.status_code == 200, res.text
     assert "custom_confidential" not in client._post.call_args_list[0].args[1]
+
+
+# --- a confidential expense's receipt must be a private file (public ones open without a login) ---
+
+def _receipt():
+    import io
+    from fastapi import UploadFile
+    return UploadFile(file=io.BytesIO(b"x"), filename="bill.jpg", size=1)
+
+
+@pytest.mark.parametrize("confidential", [True, False])
+def test_receipt_privacy_follows_the_flag(confidential):
+    import asyncio
+    client = MagicMock()
+    client._get.return_value = {"data": {**CONF_PI, "custom_confidential": int(confidential)}}
+    client.upload_file.return_value = {"message": {"file_url": "/x", "name": "F1"}}
+    request = MagicMock()
+    request.headers = {}
+    with patch.object(expenses, "ERPNextClient", return_value=client), \
+         patch.object(expenses, "has_roles", return_value=True), \
+         patch.object(expenses, "resolve_employee", return_value="HR-EMP-1"), \
+         patch.object(expenses, "_create_wedding_expense_core", return_value={"name": "PI-1", "status": "Approved"}), \
+         patch.object(expenses, "to_browser_image", return_value=(b"x", "bill.jpg")):
+        asyncio.run(expenses.create_wedding_expense_with_receipt(
+            request, MagicMock(headers={}), project="", date="2026-12-31", description="d", amount=1.0,
+            category="Khác - MWP", supplier="S", staff="", note="", receipt=_receipt(), confidential=confidential))
+        asyncio.run(expenses.attach_receipt("PI-1", request, file=_receipt(), replace=False, is_private=False))
+    assert [c.kwargs["is_private"] for c in client.upload_file.call_args_list] == [confidential, confidential]

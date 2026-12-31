@@ -337,7 +337,7 @@ async def attach_receipt(pi_name: str, request: Request, file: UploadFile = File
             filename=filename,
             doctype="Purchase Invoice",
             docname=pi_name,
-            is_private=is_private,
+            is_private=is_private or bool(pi.get("custom_confidential")),
         )
     except Exception as e:
         log.error("receipt_attach_failed", pi=pi_name, user=user, error=str(e))
@@ -916,7 +916,7 @@ async def create_wedding_expense_with_receipt(
                 filename=filename,
                 doctype="Purchase Invoice",
                 docname=result["name"],
-                is_private=False,
+                is_private=req.confidential,  # public files open without a login
             )
             log.info("receipt_attached", pi=result["name"])
         except Exception as e:
