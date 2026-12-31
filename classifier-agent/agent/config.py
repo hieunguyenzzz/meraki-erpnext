@@ -22,13 +22,5 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     json_logs: bool = True  # False for colored dev output
 
-    # Meraki domains (for detecting outgoing emails)
-    meraki_domains: list[str] = ["merakiweddingplanner.com", "merakiwp.com"]
-
-    def is_meraki_email(self, email: str) -> bool:
-        """Check if email is from a Meraki domain."""
-        email_lower = email.lower()
-        return any(domain in email_lower for domain in self.meraki_domains)
-
 
 settings = Settings()

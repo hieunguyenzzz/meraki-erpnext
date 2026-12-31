@@ -8,8 +8,8 @@
 #   - frontend (ERPNext nginx)
 #   - backend (ERPNext gunicorn)
 #   - wedding-planner-agent (accessed via React frontend nginx proxy at /planner-api/)
-#   - classifier-agent (used by email-processor-v2)
-#   - email-processor-v2 (fetches emails via IMAP, no external access needed)
+#   - classifier-agent (reads expense bill photos for email-processor-v2)
+#   - email-processor-v2 (business-logic backend behind /inquiry-api/; the name is historical)
 
 x-backend-defaults: &backend_defaults
   build:
@@ -241,7 +241,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Classifier Agent - INTERNAL ONLY (used by email-processor-v2)
+  # Classifier Agent - INTERNAL ONLY (reads expense bill photos for email-processor-v2)
   classifier-agent:
     build:
       context: ./classifier-agent
@@ -262,28 +262,17 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Email Processor v2 - internal only (fetches emails via IMAP)
+  # Business-logic backend (webhook_v2) - internal only, behind /inquiry-api/. The name is historical.
   email-processor-v2:
     build:
       context: ./webhook_v2
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      - ZOHO_HOST=${ZOHO_IMAP_HOST:-imappro.zoho.com}
-      - ZOHO_EMAIL=${ZOHO_EMAIL:-info@merakiweddingplanner.com}
-      - ZOHO_PASSWORD=${ZOHO_PASSWORD}
-      - EMAIL_STORAGE_HOST=email-storage
-      - EMAIL_STORAGE_PORT=5432
-      - EMAIL_STORAGE_DB=email_processing
-      - EMAIL_STORAGE_USER=email_processor
-      - EMAIL_STORAGE_PASSWORD=${EMAIL_STORAGE_PASSWORD}
       - ERPNEXT_URL=http://meraki-backend:8000
       - ERPNEXT_API_KEY=${ERPNEXT_API_KEY}
       - ERPNEXT_API_SECRET=${ERPNEXT_API_SECRET}
       - CLASSIFIER_SERVICE_URL=http://classifier-agent:8002
-      - USE_REMOTE_CLASSIFIER=${USE_REMOTE_CLASSIFIER:-true}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
       - RECAPTCHA_SECRET_KEY=${RECAPTCHA_SECRET_KEY}
       - WEBSITE_INQUIRY_SECRET=${WEBSITE_INQUIRY_SECRET}
       - MINIO_ENDPOINT=${MINIO_ENDPOINT:-minio-api.hieunguyen.dev}
@@ -295,8 +284,6 @@ services:
       - GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON=${GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON}
       - GOOGLE_CALENDAR_ID=${GOOGLE_CALENDAR_ID}
     depends_on:
-      email-storage:
-        condition: service_healthy
       frontend:
         condition: service_started
       classifier-agent:
@@ -311,7 +298,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Email Storage PostgreSQL - internal only
+  # Archive of the emails fetched up to the removal of email classification. No service uses it.
   email-storage:
     image: postgres:16-alpine
     restart: unless-stopped

@@ -69,7 +69,7 @@ def get_logger(name: str = None) -> structlog.stdlib.BoundLogger:
 
     Usage:
         log = get_logger(__name__)
-        log.info("processing_email", email_id=123, classification="new_lead")
+        log.info("bill_image_extracted", amount=250000)
     """
     return structlog.get_logger(name)
 

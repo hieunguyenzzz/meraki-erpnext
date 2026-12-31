@@ -90,87 +90,17 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up webhook --bu
 | `ANALYTICS_USER` | Basic auth username for analytics page |
 | `ANALYTICS_PASS` | Basic auth password for analytics page |
 
-## Email Processor v2 (webhook_v2)
+## Backend (webhook_v2)
 
-Processes emails from the Meraki inbox, classifies them with AI, and creates/updates Leads and Communications in ERPNext. Runs scheduled jobs for email processing and lead lifecycle management.
+Business-logic backend for the React app and the public enquiry forms, proxied at `/inquiry-api/`. The container is still called `email-processor-v2`, but it no longer fetches or classifies emails.
 
 - **Code:** `webhook_v2/`
-- **Stack:** Python 3.12, FastAPI, APScheduler, Google Gemini AI
+- **Stack:** Python 3.12, FastAPI, APScheduler
 - **Port:** 8001
-- **Container:** `email-processor-v2`
-
-### Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/health` | Health check |
-| `GET` | `/stats` | Processing statistics |
-| `POST` | `/process` | Trigger email processing |
-| `POST` | `/fetch` | Fetch emails from IMAP |
-| `POST` | `/backfill` | Process stored emails to ERPNext |
-
-### Scheduled Jobs
-
-| Job | Interval | Description |
-|-----|----------|-------------|
-| `process_emails_job` | 5 min | Fetch from IMAP + classify + create leads/communications |
-| `mark_stale_leads_job` | 6 hours | Mark leads with no client response for 3+ days as "Do Not Contact" |
-
-### Email Classification (Gemini AI)
-
-| Classification | Action |
-|----------------|--------|
-| `NEW_LEAD` | Create Lead + Communication |
-| `CLIENT_MESSAGE` | Add Communication, set status → "Replied" |
-| `STAFF_MESSAGE` | Add Communication (sent) |
-| `MEETING_CONFIRMED` | Add Communication, set status → "Interested" |
-| `QUOTE_SENT` | Add Communication, set status → "Quotation" |
-| `IRRELEVANT` | Skip (not client-related) |
-
-### Lead Lifecycle Automation
-
-```
-New inquiry     → Lead (status: "Lead")
-Client replies  → Replied
-Meeting set     → Interested
-Quote sent      → Quotation
-No response 3d  → Do Not Contact (stale)
-Client returns  → Replied (re-engaged)
-```
-
-### Data Storage
-
-- **PostgreSQL:** Email storage and processing state (`email-storage` container)
-- **MinIO:** Email attachment storage (optional)
+- **Scheduled job:** `update_project_stages_job`, every 6 hours, marks past weddings as Completed
 
 ### Build & Deploy (local)
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.local.yml up email-processor-v2 --build -d
 ```
-
-### Manual Commands
-
-```bash
-# Trigger email processing
-curl -X POST http://merakierp.loc:8001/process
-
-# Run stale leads job manually
-docker compose exec email-processor-v2 python3 -c "from webhook_v2.scheduler import mark_stale_leads_job; mark_stale_leads_job()"
-
-# View logs
-docker compose logs -f email-processor-v2
-```
-
-### Environment Variables
-
-| Variable | Description |
-|----------|-------------|
-| `ERPNEXT_URL` | ERPNext base URL |
-| `ERPNEXT_API_KEY` | ERPNext API key |
-| `ERPNEXT_API_SECRET` | ERPNext API secret |
-| `IMAP_HOST` | IMAP server hostname |
-| `IMAP_USER` | IMAP username |
-| `IMAP_PASS` | IMAP password |
-| `GEMINI_API_KEY` | Google Gemini API key for classification |
-| `DATABASE_URL` | PostgreSQL connection string |

@@ -1,14 +1,7 @@
 """
-Classification prompts for the classifier agent.
+Prompts for the agent.
 """
 
-from .lead import PROMPT as LEAD_PROMPT, EXTRACT_NEW_MESSAGE_PROMPT
-from .expense import CLASSIFY_PROMPT as EXPENSE_CLASSIFY_PROMPT, PDF_EXTRACTION_PROMPT, BILL_IMAGE_PROMPT
+from .bill import BILL_IMAGE_PROMPT
 
-__all__ = [
-    "LEAD_PROMPT",
-    "EXTRACT_NEW_MESSAGE_PROMPT",
-    "EXPENSE_CLASSIFY_PROMPT",
-    "PDF_EXTRACTION_PROMPT",
-    "BILL_IMAGE_PROMPT",
-]
+__all__ = ["BILL_IMAGE_PROMPT"]
