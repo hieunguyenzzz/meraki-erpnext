@@ -19,6 +19,9 @@ log = get_logger(__name__)
 
 router = APIRouter()
 
+# ERPNext rejects the whole Lead when a Data field is longer than this. The full text stays in the notes.
+DATA_FIELD_MAX = 140
+
 
 class InquiryForm(BaseModel):
     couple_names: str
@@ -182,9 +185,9 @@ Other notes: {form.otherNotes}"""
     if form.role:
         lead_data["custom_relationship"] = _map_relationship(form.role)
     if form.partnerName:
-        lead_data["custom_partner_name"] = form.partnerName
+        lead_data["custom_partner_name"] = form.partnerName[:DATA_FIELD_MAX]
     if form.location:
-        lead_data["custom_current_location"] = form.location
+        lead_data["custom_current_location"] = form.location[:DATA_FIELD_MAX]
     if extra_events:
         lead_data["custom_extra_events"] = extra_events
     # Wedding date: keep the raw text for display; also set the parsed Date field
@@ -197,13 +200,13 @@ Other notes: {form.otherNotes}"""
     # typed, which is what the UI shows. A number parsed from a range can overflow the
     # Currency field and lose the whole lead.
     if form.budget:
-        lead_data["custom_budget_raw"] = form.budget
+        lead_data["custom_budget_raw"] = form.budget[:DATA_FIELD_MAX]
     if guest_count:
         lead_data["custom_guest_count_raw"] = guest_count
         if guest_count.isdigit():
             lead_data["custom_guest_count"] = int(guest_count)
     if form.venue:
-        lead_data["custom_wedding_venue"] = form.venue
+        lead_data["custom_wedding_venue"] = form.venue[:DATA_FIELD_MAX]
 
     try:
         client = ERPNextClient()
@@ -322,4 +325,3 @@ def _map_relationship(role: str) -> str:
     if any(k in lower for k in ("friend", "family", "bạn")):
         return "Friend of Bride/Groom"
     return "Other" if role.strip() else ""
-

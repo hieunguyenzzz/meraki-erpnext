@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 
 // Simplified Lead-only CRM: All stages use Lead doctype (no Opportunity conversion)
-// Drag and drop disabled - leads are moved via webhook API only
+// Drag and drop disabled - the stage is changed on the lead page
 
 const STAGE_VALUES = COLUMNS.map((c) => c.key);
 

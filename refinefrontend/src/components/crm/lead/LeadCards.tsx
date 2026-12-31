@@ -17,7 +17,7 @@ export function ContactCard({ lead, fullName, sources, onSaved }: {
       <ReadOnlyField label="Email" value={lead.email_id ?? ""} />
       <ReadOnlyField label="Phone" value={lead.phone ?? ""} />
       {lead.mobile_no && <ReadOnlyField label="Mobile" value={lead.mobile_no} />}
-      <ReadOnlyField label="Location" value={lead.custom_current_location ?? lead.city ?? ""} />
+      <ReadOnlyField label="Location" value={lead.custom_current_location || lead.city || ""} />
       <EditableField
         label="Source"
         value={lead.source}
